@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corvid sidebar</title>
+<style>
+  :root {
+    --bg: #1c1b22;
+    --surface: #26252e;
+    --surface-hover: #2f2e38;
+    --active: #3a3946;
+    --text: #ecebf2;
+    --muted: #9b99a8;
+    --accent: #8b7cf6;
+    --radius: 10px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.35 system-ui, -apple-system, "Cantarell", "Ubuntu", sans-serif;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 8px;
+    gap: 8px;
+    user-select: none;
+    overflow: hidden;
+  }
+  .nav { display: flex; gap: 2px; }
+  .icon-button {
+    width: 30px; height: 28px;
+    display: grid; place-items: center;
+    background: none; border: 0; border-radius: 8px;
+    color: var(--muted); cursor: default;
+  }
+  .icon-button:hover { background: var(--surface-hover); color: var(--text); }
+  .icon-button svg { width: 16px; height: 16px; }
+
+  .address {
+    width: 100%;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    outline: none;
+  }
+  .address::placeholder { color: var(--muted); }
+  .address:focus { border-color: var(--accent); background: #201f27; }
+
+  .new-tab {
+    display: flex; align-items: center; gap: 8px;
+    height: 32px; padding: 0 10px;
+    border: 0; border-radius: var(--radius);
+    background: none; color: var(--muted); font: inherit; text-align: left;
+  }
+  .new-tab:hover { background: var(--surface-hover); color: var(--text); }
+  .new-tab svg { width: 14px; height: 14px; }
+
+  .divider { height: 1px; background: #ffffff12; margin: 0 6px; }
+
+  .tabs {
+    list-style: none; margin: 0; padding: 0;
+    flex: 1; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .tab {
+    display: flex; align-items: center; gap: 9px;
+    height: 34px; padding: 0 6px 0 10px;
+    border-radius: var(--radius);
+  }
+  .tab:hover { background: var(--surface-hover); }
+  .tab.active { background: var(--active); }
+  .badge {
+    flex: none; width: 18px; height: 18px; border-radius: 5px;
+    display: grid; place-items: center;
+    background: #ffffff14; color: var(--muted);
+    font-size: 10px; font-weight: 600; text-transform: uppercase;
+  }
+  .tab.loading .badge { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .close {
+    flex: none; width: 22px; height: 22px;
+    display: grid; place-items: center;
+    border: 0; border-radius: 6px; background: none; color: var(--muted);
+    visibility: hidden;
+  }
+  .tab:hover .close, .tab.active .close { visibility: visible; }
+  .close:hover { background: #ffffff1f; color: var(--text); }
+  .close svg { width: 12px; height: 12px; }
+
+  footer { color: var(--muted); font-size: 12px; padding: 4px 10px 0; }
+  kbd { font: inherit; color: var(--text); }
+</style>
+</head>
+<body>
+  <div class="nav" role="toolbar" aria-label="Navigation">
+    <button class="icon-button" id="back" title="Back" aria-label="Back">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>
+    </button>
+    <button class="icon-button" id="forward" title="Forward" aria-label="Forward">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg>
+    </button>
+    <button class="icon-button" id="reload" title="Reload (Ctrl+R)" aria-label="Reload">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5"/></svg>
+    </button>
+  </div>
+
+  <input class="address" id="address" type="text" spellcheck="false" autocomplete="off"
+         placeholder="Search or enter address" aria-label="Address">
+
+  <button class="new-tab" id="new-tab">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+    New Tab
+  </button>
+
+  <div class="divider"></div>
+  <ul class="tabs" id="tabs" aria-label="Tabs"></ul>
+  <footer><kbd>Ctrl+T</kbd> new tab · <kbd>Ctrl+S</kbd> hide sidebar</footer>
+
+<script>
+  "use strict";
+
+  // Messages to Rust travel over the console (see shell.rs).
+  const send = (cmd, data = {}) =>
+    console.log("\u0001corvid:" + JSON.stringify({ cmd, ...data }));
+
+  const address = document.getElementById("address");
+  const list = document.getElementById("tabs");
+  let state = { tabs: [], active: null };
+  let newTabMode = false;
+
+  const closeIcon =
+    '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m3 3 6 6M9 3 3 9"/></svg>';
+
+  function activeTab() {
+    return state.tabs.find((tab) => tab.id === state.active);
+  }
+
+  function shortUrl(url) {
+    try {
+      const { hostname } = new URL(url);
+      return hostname.replace(/^www\./, "") || url;
+    } catch {
+      return url;
+    }
+  }
+
+  function showAddress() {
+    if (document.activeElement === address) return;
+    const tab = activeTab();
+    address.value = tab ? shortUrl(tab.url) : "";
+  }
+
+  function render(next) {
+    state = next;
+    const items = state.tabs.map((tab) => {
+      const item = document.createElement("li");
+      item.className = "tab" + (tab.id === state.active ? " active" : "") + (tab.loading ? " loading" : "");
+      item.title = tab.url;
+
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = (shortUrl(tab.url)[0] || "?");
+
+      const title = document.createElement("span");
+      title.className = "title";
+      title.textContent = tab.title || shortUrl(tab.url);
+
+      const close = document.createElement("button");
+      close.className = "close";
+      close.setAttribute("aria-label", "Close tab");
+      close.innerHTML = closeIcon;
+      close.addEventListener("click", (event) => {
+        event.stopPropagation();
+        send("close", { id: tab.id });
+      });
+
+      item.append(badge, title, close);
+      item.addEventListener("click", () => send("activate", { id: tab.id }));
+      item.addEventListener("auxclick", (event) => {
+        if (event.button === 1) send("close", { id: tab.id });
+      });
+      return item;
+    });
+    list.replaceChildren(...items);
+    showAddress();
+  }
+
+  function focusAddress(newTab) {
+    newTabMode = newTab;
+    const tab = activeTab();
+    address.value = newTab || !tab ? "" : tab.url;
+    address.placeholder = newTab ? "Open a new tab…" : "Search or enter address";
+    address.focus();
+    address.select();
+  }
+
+  address.addEventListener("focus", () => {
+    if (!newTabMode) {
+      const tab = activeTab();
+      if (tab) address.value = tab.url;
+      address.select();
+    }
+  });
+  address.addEventListener("blur", () => {
+    newTabMode = false;
+    address.placeholder = "Search or enter address";
+    showAddress();
+  });
+  address.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      const input = address.value;
+      send(newTabMode ? "newTab" : "navigate", { input });
+      address.blur();
+    } else if (event.key === "Escape") {
+      address.blur();
+    }
+  });
+
+  document.getElementById("back").addEventListener("click", () => send("back"));
+  document.getElementById("forward").addEventListener("click", () => send("forward"));
+  document.getElementById("reload").addEventListener("click", () => send("reload"));
+  document.getElementById("new-tab").addEventListener("click", () => focusAddress(true));
+
+  window.corvid = { render, focusAddress };
+  send("ready");
+</script>
+</body>
+</html>

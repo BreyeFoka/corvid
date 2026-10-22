@@ -1,0 +1,16 @@
+[package]
+name = "corvid"
+description = "An open-source AI browser for Linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# Chromium Embedded Framework. Pinned: the crate version selects the Chromium build.
+# The Chromium sandbox is off for now; see docs/ARCHITECTURE.md ("Sandbox").
+cef = { version = "=154.5.0", default-features = false }
+corvid-core = { path = "../corvid-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

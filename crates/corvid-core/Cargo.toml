@@ -1,0 +1,11 @@
+[package]
+name = "corvid-core"
+description = "Corvid's browser logic, independent of Chromium"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

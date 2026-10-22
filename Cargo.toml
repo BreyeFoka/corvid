@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["crates/corvid-app", "crates/corvid-core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+repository = "https://github.com/BreyeFoka/corvid"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

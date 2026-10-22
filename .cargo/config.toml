@@ -1,0 +1,4 @@
+[env]
+# Keep the downloaded Chromium build in the repo folder (gitignored) so
+# `cargo clean` doesn't force a re-download.
+CEF_PATH = { value = ".cef", relative = true }

@@ -1,0 +1,5 @@
+/target
+# Downloaded Chromium (CEF) binaries
+/.cef
+# Local build tools (ninja)
+/.tools
